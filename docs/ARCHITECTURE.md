@@ -205,6 +205,14 @@ them into `SendInput` calls and remembers everything it holds down (keys, mouse 
 virtual controllers). `release` (sent when the browser loses focus) and disconnecting both let
 go of all of it.
 
+A `pointer` message names a place on a monitor, and `RemotePointer` puts the pointer there. A
+game that has the mouse confines the pointer to its window (`ClipCursor`) and moves it back to
+the middle, so a plain `SetCursorPos` would never leave the game. A place outside the
+confinement therefore releases it first, unless the remote user is holding a button, and a
+button or the wheel acts where the remote user last pointed, also when a program moved the
+pointer in between. A `move` message (an amount, not a place) is passed on as it is; that is
+what a game's camera wants.
+
 Keyboard events use `KeyboardEvent.code` (a physical key) mapped to a PC/AT scan code, so the
 PC's own keyboard layout decides the character, and games reading scan codes see WASD.
 Controllers use the browser's Gamepad API "standard" layout. The host converts that to an

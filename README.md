@@ -407,6 +407,10 @@ R3.3 issues fixed in 1.0, what 1.1 added and the known limits are in
   hardware encoder. Run `--probe-video` to see why.
 - **Taps and keys do nothing:** check that **Watch only** is off. It is remembered between
   visits.
+- **The picture is live, but every tap lands in a game:** a game that has the mouse keeps the
+  pointer inside its own window and hides it. A tap outside that window takes the mouse back
+  and goes where you tapped. A game that fills the whole screen leaves no outside: leave it
+  with **Keyboard**, **More**, then **Alt+Tab** or **Show desktop**.
 - **"Access is denied" or the program closes after a few seconds right after building:** some
   antivirus products (Trend Micro, for one) block newly built unsigned programs. Add an
   exception for the `dist` folder.

@@ -8,7 +8,8 @@ restored once on a fresh clone. After that the tests run without a package sourc
 
 - **Unit tests:** pairing limits and expiry (with a manual clock), session cookie checks and
   storage, CSRF, origin matching, host allowlist, the private-address filter, certificate
-  coverage, command-line options, keyboard scan codes, controller mapping and IOCTL codes,
+  coverage, command-line options, keyboard scan codes, the remote pointer and a game that holds
+  the mouse (on a pretend screen; the real mouse is never moved), controller mapping and IOCTL codes,
   H.264 Annex B / AVCC / avcC conversion, stream sizing. Since 1.1 also the QR encoder (read
   back by a separate reader written for the tests), the settings file, "Start with Windows"
   with a fake registry, the single-instance check, the firewall and network readings of

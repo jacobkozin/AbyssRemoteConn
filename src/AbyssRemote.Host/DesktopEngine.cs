@@ -237,6 +237,7 @@ public sealed class NativeInputSink : IInputSink
     private readonly DesktopEngine _desktop;
     private readonly HashSet<string> _keysDown = new(StringComparer.Ordinal);
     private readonly HashSet<int> _buttonsDown = new();
+    private readonly RemotePointer _pointer = new(new NativePointer());
     private readonly GameMode.GamepadSet _gamepads;
 
     internal NativeInputSink(DesktopEngine desktop, Action<object> notify)
@@ -254,25 +255,30 @@ public sealed class NativeInputSink : IInputSink
                 var d = _desktop.Displays().ElementAtOrDefault(InputCommand.Int(command, "display", 0, 64));
                 if (d is null) return;
                 double x = InputCommand.Double(command, "x", 0, 1), y = InputCommand.Double(command, "y", 0, 1);
-                NativeInput.SetCursorPos(d.X + Math.Clamp((int)(x * d.Width), 0, d.Width - 1),
-                                         d.Y + Math.Clamp((int)(y * d.Height), 0, d.Height - 1));
+                // A place on the screen, also while a game on the PC is holding the mouse (see RemotePointer).
+                _pointer.PointAt(d.X + Math.Clamp((int)(x * d.Width), 0, d.Width - 1),
+                                 d.Y + Math.Clamp((int)(y * d.Height), 0, d.Height - 1), ButtonHeld);
                 break;
             }
             case "move":
+                _pointer.MovedByAmount();
                 NativeInput.MoveRelative(InputCommand.Int(command, "dx", -4000, 4000), InputCommand.Int(command, "dy", -4000, 4000));
                 break;
             case "mouse":
             {
                 int button = InputCommand.Int(command, "button", 0, 4);
                 bool down = InputCommand.String(command, "action") == "down";
+                _pointer.Settle(ButtonHeld);
                 NativeInput.Mouse(button, down);
                 if (down) _buttonsDown.Add(button); else _buttonsDown.Remove(button);
                 break;
             }
             case "wheel":
+                _pointer.Settle(ButtonHeld);
                 NativeInput.Wheel(InputCommand.Int(command, "delta", -1200, 1200), horizontal: false);
                 break;
             case "hwheel":
+                _pointer.Settle(ButtonHeld);
                 NativeInput.Wheel(InputCommand.Int(command, "delta", -1200, 1200), horizontal: true);
                 break;
             case "key":
@@ -297,6 +303,8 @@ public sealed class NativeInputSink : IInputSink
                 break;
         }
     }
+
+    private bool ButtonHeld => _buttonsDown.Count > 0;
 
     private void ReleaseAll()
     {
@@ -355,7 +363,6 @@ internal static class NativeInput
     [StructLayout(LayoutKind.Sequential)] private struct KEYBDINPUT { public ushort virtualKey, scanCode; public uint flags, time; public UIntPtr extraInfo; }
 
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
-    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 
     private static void Send(params INPUT[] inputs)
     {

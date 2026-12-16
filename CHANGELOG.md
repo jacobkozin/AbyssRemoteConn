@@ -75,6 +75,15 @@
   rounds only look whether the proxy still listens, and ask through it every ten minutes,
   so the proxy's access log does not fill up. The check cannot see whether the address
   reaches the PC from outside.
+- **A tap goes where you tapped, also while a game on the PC holds the mouse.** A game that
+  has the mouse confines the pointer to its window, hides it and keeps putting it back in the
+  middle. The picture stayed live, but every tap from the other device landed in the game, so
+  nothing else on the PC could be reached. Now a tap outside the game takes the mouse back
+  first, and the button is released where it was pressed even when the game moved the
+  pointer in between. Taps inside the game still go to the game, and a game that fills the
+  whole screen keeps the mouse until you leave it (Keyboard, More, Alt+Tab or Show desktop).
+  Found on the development PC with a Minecraft window in front. Checked in the tests on a
+  pretend screen with a pretend game; not yet tried against a real game.
 - Requests that carry proxy headers (`X-Forwarded-For`, `Forwarded`) for any name other than
   the away address are refused with 421.
 - The demo server takes `ABYSS_REMOTE_DEMO_AWAY=<address>` to try the away screens behind a
