@@ -264,10 +264,12 @@ public sealed class HostRuntime : IAsyncDisposable
                     "The browser UI (wwwroot) is missing next to the program. Run BUILD-AND-TEST.bat to rebuild.");
             try { _state ??= new StateStore(_env.DataDirectory, _env.Clock); }
             catch (InvalidOperationException ex) { throw new StartProblemException(StartProblemKind.StateFile, ex.Message); }
-            int expired = _state.PruneExpired();
+            int expired = options.Trial ? 0 : _state.PruneExpired();
             // Away access off means no device may keep an away key, even if it is turned on again later.
+            // A trial run has no away address either, but it is not the setting being off: the
+            // self-test on a PC that uses away access would sign every device out of it.
             var away = options.AwayHost is { } awayHost ? new AwayAccess(awayHost, _env.Clock) : null;
-            int awayKeysRemoved = away is null ? _state.ClearAwayKeys() : 0;
+            int awayKeysRemoved = away is null && !options.Trial ? _state.ClearAwayKeys() : 0;
             certificates = _env.Certificates.GetOrCreate(_state, _env.DataDirectory, options.RenewCertificate, options.Lan);
 
             // The names and addresses this PC really answers to (see RequestProtection.KnownHost).

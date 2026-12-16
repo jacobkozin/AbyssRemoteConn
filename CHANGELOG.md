@@ -84,6 +84,11 @@
   whole screen keeps the mouse until you leave it (Keyboard, More, Alt+Tab or Show desktop).
   Found on the development PC with a Minecraft window in front. Checked in the tests on a
   pretend screen with a pretend game; not yet tried against a real game.
+- **The self-test no longer signs devices out of the away address.** `AbyssRemote.exe
+  --smoke-test`, which `BUILD-AND-TEST.bat` runs at its end, starts the real program without
+  an away address. The program took that for "away access is off" and cleared every device's
+  away key, on a PC that was using away access. The self-test is now a trial run that leaves
+  the saved devices and their keys as they are.
 - Requests that carry proxy headers (`X-Forwarded-For`, `Forwarded`) for any name other than
   the away address are refused with 421.
 - The demo server takes `ABYSS_REMOTE_DEMO_AWAY=<address>` to try the away screens behind a

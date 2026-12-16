@@ -19,7 +19,8 @@ public static class SmokeTest
     {
         Console.WriteLine("SELF-TEST: starting the HTTPS host on a free loopback port...");
         // Port 0 = a free port picked by Windows, so the test never collides with a running host.
-        var status = await runtime.StartAsync(new HostRunOptions(Lan: false, Port: 0, renewCertificate));
+        // A trial run: the PC's saved devices and their away keys stay exactly as they are.
+        var status = await runtime.StartAsync(new HostRunOptions(Lan: false, Port: 0, renewCertificate, Trial: true));
         if (status.Running is not { } running)
         {
             Console.Error.WriteLine($"SELF-TEST FAILED: {status.Problem!.Message}");

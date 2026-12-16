@@ -5,7 +5,10 @@ namespace AbyssRemote.Host.App;
 /// <param name="Lan">False: this PC only (loopback). True: devices on the home network too.</param>
 /// <param name="RenewCertificate">Issue a fresh server certificate when starting.</param>
 /// <param name="AwayHost">The away address when away access is on, otherwise null.</param>
-public sealed record HostRunOptions(bool Lan, int Port, bool RenewCertificate = false, string? AwayHost = null)
+/// <param name="Trial">A run that only tries the program out (the self-test). It does not come
+/// from the saved settings, so it changes nothing that is saved about devices: no expired
+/// pairing is removed, and having no away address clears no away key.</param>
+public sealed record HostRunOptions(bool Lan, int Port, bool RenewCertificate = false, string? AwayHost = null, bool Trial = false)
 {
     /// <summary>What the command line asks for wins for this run; everything else comes from
     /// the saved settings. Away access needs the setting and a usable address; the away

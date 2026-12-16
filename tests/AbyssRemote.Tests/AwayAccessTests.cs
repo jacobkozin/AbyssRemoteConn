@@ -705,6 +705,50 @@ public sealed class AwayPartsTests
         }
     }
 
+    /// <summary>The self-test starts the real program on a PC that may be using away access. It
+    /// runs without an away address, and that must not count as "away access was turned off".</summary>
+    [TestMethod]
+    public async Task TheSelfTestLeavesTheSavedDevicesAndTheirAwayKeysAlone()
+    {
+        await using var host = new TestRuntime();
+        var before = new StateStore(host.DataDirectory);
+        var (id, secret) = before.Pair("Phone");
+        var key = before.SetAwayKey(id)!.Value;
+
+        var output = Console.Out;
+        int result;
+        try
+        {
+            Console.SetOut(TextWriter.Null); // the self-test prints its checks
+            result = await SmokeTest.RunAsync(host.Runtime, renewCertificate: false);
+        }
+        finally { Console.SetOut(output); }
+
+        Assert.AreEqual(0, result, "the self-test passes");
+        Assert.IsFalse(host.Runtime.Notices.Any(n => n.Message.Contains("lost their away setup")));
+        var after = new StateStore(host.DataDirectory);
+        Assert.IsNotNull(after.Authenticate($"{id}.{key.Secret}", away: true), "the away key is still good");
+        Assert.IsNotNull(after.Authenticate($"{id}.{secret}"), "and so is the home key");
+    }
+
+    [TestMethod]
+    public async Task ATrialRunRemovesNoDeviceAndNoAwayKey()
+    {
+        await using var host = new TestRuntime();
+        var before = new StateStore(host.DataDirectory);
+        var (id, _) = before.Pair("Phone");
+        var key = before.SetAwayKey(id)!.Value;
+
+        await host.Runtime.StartAsync(TestRuntime.AnyFreePort with { Trial = true }); // no away address
+        Assert.IsTrue(host.Runtime.Devices.Single().Away, "still listed with away access");
+        await host.Runtime.StopAsync();
+        Assert.IsNotNull(new StateStore(host.DataDirectory).Authenticate($"{id}.{key.Secret}", away: true));
+
+        // The same start as a real run is the setting being off, and that does clear the key.
+        await host.Runtime.StartAsync(TestRuntime.AnyFreePort);
+        Assert.IsNull(new StateStore(host.DataDirectory).Authenticate($"{id}.{key.Secret}", away: true));
+    }
+
     [TestMethod]
     public void TheTrayIconSpeaksOncePerOutageAndOnlyWhenItLasts()
     {
