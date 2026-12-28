@@ -73,13 +73,13 @@ internal static class UiSnapshot
         var code = new PairingCode(PairingCodeState.Active, "12345678", now.AddSeconds(-19), now.AddSeconds(-19) + PairingManager.CodeLifetime);
         PairedDevice[] devices =
         [
-            new("a", "Living room iPad", now.AddDays(-3), now.AddMinutes(-1), now.AddDays(27)),
-            new("b", "Phone", now.AddDays(-12), now.AddHours(-5), now.AddDays(18), Away: true),
-            new("c", "Laptop in the study with a rather long name", now.AddHours(-30), now.AddMinutes(-40), now.AddDays(29)),
+            new("a", "Living room iPad", now.AddDays(-3), now.AddMinutes(-1)),
+            new("b", "Phone", now.AddDays(-12), now.AddHours(-5), Away: true),
+            new("c", "Laptop in the study with a rather long name", now.AddHours(-30), now.AddMinutes(-40)),
         ];
         NoticeLine[] notices =
         [
-            new(now.AddMinutes(-42), "Removed 1 device(s) whose 30-day pairing expired."),
+            new(now.AddMinutes(-42), "The start did not work at first (port 8444 was still in use). Trying again worked."),
             new(now.AddMinutes(-40), "Paired a new device: \"Laptop in the study with a rather long name\" from 192.168.1.37."),
             new(now.AddMinutes(-12), "Refused a connection from 203.0.113.9: only devices on your local network may connect."),
             new(now.AddMinutes(-3), "Revoked \"Old tablet\" and closed its connections."),

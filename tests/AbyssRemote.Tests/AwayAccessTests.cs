@@ -749,6 +749,28 @@ public sealed class AwayPartsTests
         Assert.IsNull(new StateStore(host.DataDirectory).Authenticate($"{id}.{key.Secret}", away: true));
     }
 
+    /// <summary>With away access off the away keys are cleared at the start. If the file cannot
+    /// be written at that moment, the keys are gone for this run all the same, and the server
+    /// starts: a remote-access program that stays off because of housekeeping helps nobody.</summary>
+    [TestMethod]
+    public async Task ADevicesFileThatCannotBeWrittenDoesNotKeepTheServerFromStarting()
+    {
+        await using var host = new TestRuntime();
+        var before = new StateStore(host.DataDirectory);
+        var (id, _) = before.Pair("Phone");
+        Assert.IsNotNull(before.SetAwayKey(id));
+        string file = Path.Combine(host.DataDirectory, "settings.json");
+
+        HostStatus status;
+        // Another program has the file open for reading: it can be read, not replaced.
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            status = await host.Runtime.StartAsync(TestRuntime.AnyFreePort); // away access off
+
+        Assert.AreEqual(HostPhase.Running, status.Phase, status.Problem?.Message);
+        Assert.IsFalse(host.Runtime.Devices.Single().Away, "the away key does not count in this run");
+        Assert.IsTrue(host.Runtime.Notices.Any(n => n.Message.Contains("could not be saved just now")));
+    }
+
     [TestMethod]
     public void TheTrayIconSpeaksOncePerOutageAndOnlyWhenItLasts()
     {

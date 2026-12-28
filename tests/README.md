@@ -26,11 +26,12 @@ restored once on a fresh clone. After that the tests run without a package sourc
   They also cover pairing, cookies, revocation, reconnect replacement, input release on
   disconnect, and the JPEG/Game-mode/audio protocols including flow control and bitrate
   changes.
-- **Runtime and window tests** (`HostRuntimeTests`, `WindowLayoutTests`, `ConsoleScreenTests`):
+- **Runtime and window tests** (`HostRuntimeTests`, `WindowLayoutTests`, `ConsoleScreenTests`, `StartRetryTests`):
   the runtime is started, stopped and restarted with throwaway certificates; the window is
   built off screen at 100, 125, 150 and 200% scaling and checked for clipped or overlapping
-  controls; the whole app is started hidden and quit again. No window appears, and the real
-  registry is not touched.
+  controls; the whole app is started hidden and quit again, started on a taken port (it has
+  to start by itself once the port is free) and closed by a close request. No window appears,
+  and the real registry is not touched.
 
 A few tests read the real PC without changing it: the monitor list and its order, and the
 installed Steam library (the test prints numbers only). Some tests skip themselves when the

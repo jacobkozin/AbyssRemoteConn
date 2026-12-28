@@ -47,7 +47,7 @@ someone who controls your Wi-Fi equipment; denial of service by a device you pai
 | Pairing code | 8 digits from a CSPRNG, shown only in the Abyss Remote window (and its QR code), 10 minutes, single use, constant-time comparison. A used, expired or locked code is no longer shown. A hidden start (`--minimized`) makes no code until someone asks for one, and neither does any start with away access on | `PairingManager`, `HostRuntime`, `WindowApp` | `PairingManagerTests`, `PairingRaisesEventsAndUsesUpTheCode`, `TheAppStartsHiddenServesAndQuitsCleanly` |
 | QR code | The code travels in the address's fragment (`#pair=`), which a browser never sends in a request. The page moves it into the pairing form and removes it from the address bar and history at once | `PairingCode.PairingUrl`, `pairing.js` | `ThePairingCodeIsShownInTwoGroupsAndGoesIntoTheQrAddress`, `tests/web/pairing-checks.mjs` |
 | Brute force | 5 tries per address per 5 minutes, and the code is destroyed after 20 wrong tries in total (any mix of addresses), so at most 20 guesses out of 100,000,000 | `PairingManager` | `TwentyWrongGuesses…` |
-| Session | 256-bit random secret; cookie `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`; only the SHA-256 hash is stored; constant-time check; 30-day lifetime; expired devices pruned | `StateStore` | `StateStoreTests`, `PairingSetsAHardenedSessionCookie` |
+| Session | 256-bit random secret; cookie `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`; only the SHA-256 hash is stored; constant-time check; the pairing lasts until the device is revoked, the cookie is kept for 400 days and set again on every visit | `StateStore` | `StateStoreTests`, `PairingLifetimeTests`, `PairingSetsAHardenedSessionCookie` |
 | Cross-site requests | Every request that changes or does something on the PC needs the cookie, the exact `Origin` and a per-device CSRF token (HMAC with a key that changes on every host start). That includes uploads, deletes, lock, sleep and everything that starts Steam | `ServerContext.Authorized` | `StateChangingRequestsNeedCsrf`, `ForgedRequests` (each new request in seven forged forms) |
 | WebSockets | One gate for all four sockets: cookie + exact `Origin` + CSRF token as subprotocol; failures get HTTP 403 and never reach the desktop | `AbyssServer.RunSocketAsync` | `ControlSocketNeedsCookieOriginAndCsrf`, `VideoSocketHasTheSameSecurityGate`, `AnonymousClientsCannotSeeOrControlThePc` |
 | Revocation | Revoking (in the browser, with **Revoke** or **Revoke all** in the window, or `R` in console mode) closes the device's live sockets at once; every message also re-checks the device | `SessionRegistry`, `StateStore.IsActive` | `RevokingADeviceDisconnectsItImmediately`, `LiveConnectionsAreReportedAndRevokingClosesThem` |
@@ -221,8 +221,12 @@ Big Picture have only been run against stand-ins.
 - **Cookies are per host, not per port.** Another HTTPS service on the same address (for
   example a different local server on `https://192.168.1.20:8443`) receives the session
   cookie. Only run servers you trust on the same PC address.
-- **A stolen session cookie is full access** for up to 30 days, until the device is revoked.
-  Sessions are not bound to a device fingerprint.
+- **A stolen session cookie is full access** until the device is revoked. Sessions are not
+  bound to a device fingerprint.
+- **A pairing no longer ends by itself.** Until 1.2 it ended 30 days after pairing, which also
+  locked out a device in daily use, away from home, with no way to pair again from there.
+  Now a device stays paired until it is revoked, so revoke a device that is lost, sold or no
+  longer used: the window lists every device with the time it was last seen.
 - **Every paired device has full control.** There are no read-only devices, roles, MFA or audit
   log. **Watch only** is a switch in the browser, not a permission: the device can still send
   input. The window lists new pairings, revocations, file transfers, lock, sleep, game starts

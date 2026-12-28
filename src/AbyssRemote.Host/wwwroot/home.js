@@ -135,7 +135,7 @@ async function loadDevices() {
       const mine = device.id === session.id;
       const row = el('div', 'row');
       const text = el('div', 'row-text');
-      const dates = `Paired ${new Date(device.createdUtc).toLocaleDateString()} · expires ${new Date(device.expiresUtc).toLocaleDateString()}`;
+      const dates = `Paired ${new Date(device.createdUtc).toLocaleDateString()}`;
       text.append(el('strong', '', mine ? `${device.name} · this device` : device.name), el('small', '', dates));
       const revoke = el('button', 'button danger', 'Revoke');
       revoke.type = 'button';

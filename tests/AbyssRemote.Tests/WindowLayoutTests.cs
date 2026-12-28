@@ -294,6 +294,91 @@ public sealed class WindowLayoutTests
         Assert.AreEqual("https://127.0.0.1:8444", thisPcOnly.AddressToGiveOut(AwayVerdict.NotAnswering));
     }
 
+    /// <summary>Starts the whole windowed app hidden, as "Start with Windows" does, on a thread of
+    /// its own with a message loop. Nothing appears on screen and the real registry is not touched.</summary>
+    private static (Task<WindowApp> App, Thread Thread) StartHidden(int port, string folder)
+    {
+        var created = new TaskCompletionSource<WindowApp>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException, threadScope: true);
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                var environment = TestRuntime.Environment(folder, new ThrowawayCertificates(), new FakeDesktop());
+                var app = new WindowApp(LaunchOptions.Parse(["--port", port.ToString(), "--minimized"]),
+                    new WindowApp.WindowAppSetup(environment, folder, new FakeRunKey(), ShowTrayIcon: false));
+                app.Start(startHidden: true);
+                created.SetResult(app);
+                Application.Run(); // returns when the app quits
+            }
+            catch (Exception ex) { created.TrySetException(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return (created.Task, thread);
+    }
+
+    /// <summary>What happened on a real PC: the start right after Windows came up failed, and the
+    /// program then sat in the tray for days without serving. Here the port is taken at the
+    /// start and freed a moment later, with nobody clicking "Try again".</summary>
+    [TestMethod]
+    public async Task AStartThatFailsIsTriedAgainWithoutAnyoneAsking()
+    {
+        string folder = Directory.CreateTempSubdirectory("abyss-window-app-test-").FullName;
+        var taken = new TcpListener(IPAddress.Loopback, 0);
+        taken.Start();
+        int port = ((IPEndPoint)taken.LocalEndpoint).Port;
+        var (created, thread) = StartHidden(port, folder);
+        try
+        {
+            var app = await created;
+            await Wait.UntilAsync(() => app.Runtime.Status.Phase == HostPhase.Failed, timeoutMs: 20_000);
+            Assert.AreEqual(StartProblemKind.PortInUse, app.Runtime.Status.Problem!.Kind);
+
+            taken.Stop(); // the other program lets go of the port
+
+            await Wait.UntilAsync(() => app.Runtime.Status.Phase == HostPhase.Running, timeoutMs: 40_000);
+            Assert.AreEqual(port, app.Runtime.Status.Running!.Port);
+            Assert.IsTrue(CanConnect(port));
+            await Wait.UntilAsync(() => app.Runtime.Notices.Any(n => n.Message.Contains("Trying again worked")), timeoutMs: 5_000);
+
+            app.RequestQuit();
+            Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(20)), "the window thread ends after Quit");
+        }
+        finally
+        {
+            taken.Stop();
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>A copy that was started hidden has never shown a window, and still has to close
+    /// when it is asked to (as "taskkill" without force asks, or an installer).</summary>
+    [TestMethod]
+    public async Task AHiddenCopyClosesWhenItIsAskedTo()
+    {
+        string folder = Directory.CreateTempSubdirectory("abyss-window-app-test-").FullName;
+        int port = FreePort();
+        var (created, thread) = StartHidden(port, folder);
+        try
+        {
+            var app = await created;
+            await Wait.UntilAsync(() => app.Runtime.Status.Phase == HostPhase.Running, timeoutMs: 20_000);
+            Assert.AreNotEqual((nint)0, app.CloseRequestWindow);
+
+            SendMessageW(app.CloseRequestWindow, CloseMessage, 0, 0);
+
+            Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(20)), "the program ends after the close request");
+            Assert.AreEqual(HostPhase.Stopped, app.Runtime.Status.Phase);
+            Assert.IsFalse(CanConnect(port), "the server is gone");
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+        }
+    }
+
     private static int FreePort()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

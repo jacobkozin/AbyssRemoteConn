@@ -125,6 +125,15 @@ public static class AbyssServer
         return app;
     }
 
+    /// <summary>Gives the browser its session cookie: "{device id}.{secret}", for script-free,
+    /// same-site, HTTPS-only use. It is kept for <see cref="StateStore.CookieLifetime"/>.</summary>
+    private static void SignIn(HttpContext ctx, string cookie) =>
+        ctx.Response.Cookies.Append(SessionCookie, cookie, new CookieOptions
+        {
+            HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict,
+            IsEssential = true, Path = "/", Expires = DateTimeOffset.UtcNow + StateStore.CookieLifetime,
+        });
+
     /// <summary>True while a browser can be sent to the away address: the PC has one and it is
     /// being forwarded here. A request that came through it proves that by itself.</summary>
     private static bool AwayOffered(ServerContext c, HttpContext ctx) => c.Away is not null && (AwayRequests.IsAway(ctx) || c.AwayWorks());
@@ -176,18 +185,10 @@ public static class AbyssServer
                     return Results.BadRequest(new { error = "That code is wrong or expired. Check the PC, or click New code in Abyss Remote there." });
             }
             var (id, secret) = c.State.Pair(label);
-            var expires = DateTimeOffset.UtcNow + StateStore.DeviceLifetime;
-            if (away && c.State.SetAwayKey(id) is { } key)
-            {
-                // A browser at the away address holds the device's away key, never its home key.
-                (secret, expires) = (key.Secret, key.ExpiresUtc);
-            }
+            // A browser at the away address holds the device's away key, never its home key.
+            if (away && c.State.SetAwayKey(id) is { } key) secret = key.Secret;
             c.Notice(away ? $"Paired a new device at the away address: \"{label}\" from {address}." : $"Paired a new device: \"{label}\" from {address}.");
-            ctx.Response.Cookies.Append(SessionCookie, $"{id}.{secret}", new CookieOptions
-            {
-                HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict,
-                IsEssential = true, Path = "/", Expires = expires,
-            });
+            SignIn(ctx, $"{id}.{secret}");
             return Results.Ok(new { paired = true, name = label });
         });
 
@@ -196,6 +197,9 @@ public static class AbyssServer
             var device = Device(ctx);
             if (device is null) return Results.Unauthorized();
             c.State.UpdateSeen(device.Id);
+            // A pairing lasts until it is revoked, but a browser forgets a cookie when its time
+            // is up. Every visit sets the same cookie again, so a device in use never drops out.
+            if (ctx.Request.Cookies[SessionCookie] is { Length: > 0 } cookie) SignIn(ctx, cookie);
             return Results.Ok(new
             {
                 id = device.Id, device = device.Name, csrf = c.Protection.Csrf(device.Id), version = AppInfo.Version,
@@ -243,11 +247,7 @@ public static class AbyssServer
                 return Results.BadRequest(new { error = "That link is no longer good. Open Abyss Remote at home and try again from there, or pair this device here with a code from the PC." });
             }
             c.Notice($"\"{given.Name}\" can now connect away from home (set up from {from}).");
-            ctx.Response.Cookies.Append(SessionCookie, $"{deviceId}.{given.Secret}", new CookieOptions
-            {
-                HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict,
-                IsEssential = true, Path = "/", Expires = given.ExpiresUtc,
-            });
+            SignIn(ctx, $"{deviceId}.{given.Secret}");
             return Results.Ok(new { ready = true, name = given.Name });
         });
 

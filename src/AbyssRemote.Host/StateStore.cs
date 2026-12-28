@@ -27,7 +27,10 @@ public sealed class HostSettings
 /// Session secrets are never stored, only their SHA-256 hashes.</summary>
 public sealed class StateStore
 {
-    public static readonly TimeSpan DeviceLifetime = TimeSpan.FromDays(30);
+    /// <summary>A pairing lasts until the device is revoked. A browser keeps a cookie for about
+    /// 400 days at most, so the cookie is set for that long and renewed whenever the device is
+    /// used (see /api/v1/me).</summary>
+    public static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(400);
 
     private readonly object _sync = new();
     private readonly string _filename;
@@ -40,16 +43,18 @@ public sealed class StateStore
         _clock = clock ?? TimeProvider.System;
         Directory.CreateDirectory(directory);
         _filename = Path.Combine(directory, "settings.json");
-        try
+        string? text;
+        try { text = File.Exists(_filename) ? PatientFile.Do(() => File.ReadAllText(_filename)) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _settings = File.Exists(_filename)
-                ? JsonSerializer.Deserialize<HostSettings>(File.ReadAllText(_filename), JsonOpts) ?? new HostSettings()
-                : new HostSettings();
+            // Not damaged, only out of reach: another program has it open, or Windows refuses.
+            throw new InvalidOperationException($"Cannot open {_filename}: {ex.Message} The file was NOT changed.", ex);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        try { _settings = text is null ? new HostSettings() : JsonSerializer.Deserialize<HostSettings>(text, JsonOpts) ?? new HostSettings(); }
+        catch (JsonException ex)
         {
             throw new InvalidOperationException(
-                $"Cannot read {_filename}. Move that file somewhere safe and restart (paired devices will need to pair again). The file was NOT changed.", ex);
+                $"Cannot read {_filename}. Move that file somewhere safe (paired devices will need to pair again). The file was NOT changed.", ex);
         }
     }
 
@@ -99,7 +104,7 @@ public sealed class StateStore
         lock (_sync)
         {
             var device = _settings.Devices.FirstOrDefault(d => d.Id == parts[0]);
-            if (device is null || Expired(device)) return null;
+            if (device is null) return null;
             string? stored = away ? device.AwayTokenHash : device.TokenHash;
             if (stored is null) return null;
             byte[] expected, given;
@@ -114,17 +119,17 @@ public sealed class StateStore
     }
 
     /// <summary>Gives a paired device a new away key (replacing an older one) and returns the
-    /// secret for its away cookie, or null when the device is gone or its pairing expired.</summary>
-    public (string Secret, string Name, DateTimeOffset ExpiresUtc)? SetAwayKey(string id)
+    /// secret for its away cookie, or null when the device is gone.</summary>
+    public (string Secret, string Name)? SetAwayKey(string id)
     {
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         lock (_sync)
         {
             var device = _settings.Devices.FirstOrDefault(d => d.Id == id);
-            if (device is null || Expired(device)) return null;
+            if (device is null) return null;
             device.AwayTokenHash = Hash(secret);
             Save();
-            return (secret, device.Name, device.CreatedUtc + DeviceLifetime);
+            return (secret, device.Name);
         }
     }
 
@@ -145,17 +150,17 @@ public sealed class StateStore
         }
     }
 
-    /// <summary>Live connections call this before acting, so revocation and expiry apply mid-session.</summary>
+    /// <summary>Live connections call this before acting, so a revocation applies mid-session.</summary>
     public bool IsActive(string id)
     {
-        lock (_sync) return _settings.Devices.Any(d => d.Id == id && !Expired(d));
+        lock (_sync) return _settings.Devices.Any(d => d.Id == id);
     }
 
     public IReadOnlyList<object> Devices()
     {
         lock (_sync)
-            return _settings.Devices.Where(d => !Expired(d))
-                .Select(d => (object)new { id = d.Id, name = d.Name, createdUtc = d.CreatedUtc, lastSeenUtc = d.LastSeenUtc, expiresUtc = d.CreatedUtc + DeviceLifetime, away = d.AwayTokenHash is not null })
+            return _settings.Devices
+                .Select(d => (object)new { id = d.Id, name = d.Name, createdUtc = d.CreatedUtc, lastSeenUtc = d.LastSeenUtc, away = d.AwayTokenHash is not null })
                 .ToList();
     }
 
@@ -180,17 +185,6 @@ public sealed class StateStore
         }
     }
 
-    /// <summary>Drops devices whose 30-day pairing has expired. Returns how many were removed.</summary>
-    public int PruneExpired()
-    {
-        lock (_sync)
-        {
-            int removed = _settings.Devices.RemoveAll(Expired);
-            if (removed > 0) Save();
-            return removed;
-        }
-    }
-
     public void UpdateSeen(string id)
     {
         lock (_sync)
@@ -203,21 +197,50 @@ public sealed class StateStore
         }
     }
 
-    private bool Expired(DeviceRecord device) => device.CreatedUtc + DeviceLifetime <= _clock.GetUtcNow();
-
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token)));
 
     private void Save()
     {
         string temp = _filename + ".tmp";
+        string json = JsonSerializer.Serialize(_settings, JsonOpts);
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(_settings, JsonOpts));
-            File.Move(temp, _filename, true);
+            PatientFile.Do(() =>
+            {
+                File.WriteAllText(temp, json);
+                File.Move(temp, _filename, true);
+                return true;
+            });
         }
         finally
         {
-            if (File.Exists(temp)) File.Delete(temp);
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the next save replaces it */ }
         }
     }
+}
+
+/// <summary>Reading or replacing a file can fail for a moment while another program has it open:
+/// an antivirus looking at it right after Windows started, a backup, an indexer. Waiting a
+/// little is all it takes, so a few tries come before giving up.</summary>
+internal static class PatientFile
+{
+    public const int Tries = 8;
+    public static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(150);
+
+    public static T Do<T>(Func<T> action)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return action(); }
+            catch (Exception ex) when (attempt < Tries && MayPass(ex))
+            {
+                Thread.Sleep(Pause);
+            }
+        }
+    }
+
+    /// <summary>A file in use or refused for now. A file or folder that is not there stays away.</summary>
+    private static bool MayPass(Exception ex) =>
+        ex is UnauthorizedAccessException || (ex is IOException && ex is not FileNotFoundException and not DirectoryNotFoundException);
 }

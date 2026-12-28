@@ -16,7 +16,9 @@ unknown fields; new behavior that would break existing clients belongs under a n
    it.
 2. `POST /api/v1/pair` with `{"code":"01234567","label":"My iPhone"}` and a same-origin
    `Origin` header. On success the host sets the cookie
-   `abyss_remote_session` (`Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days).
+   `abyss_remote_session` (`Secure; HttpOnly; SameSite=Strict; Path=/`, kept for 400 days).
+   `GET /api/v1/me` sets the same cookie again, so a device in use keeps it; the pairing itself
+   lasts until the device is revoked.
 3. `GET /api/v1/me` returns `{ id, device, csrf, version, features: { gameMode }, away }`.
    The CSRF token changes every time the host starts; fetch it again after reconnecting.
    `away` is `{ available, url, here, ready }`: the PC has an away address that works right
@@ -45,7 +47,7 @@ answer is 403. Both have an empty body, and so do most 404 answers. Other errors
 | `GET /api/v1/displays` | cookie | `[{ id, name, x, y, width, height, primary, friendlyName, refreshHz, scale }]` in physical pixels |
 | `GET /api/v1/displays/{id}/preview?width=` | cookie | JPEG still of one monitor, 160–960 px wide (default 480). 404, 503 |
 | `GET /api/v1/displays/{id}/screenshot` | cookie | Full-size JPEG as a download. 404, 503 |
-| `GET /api/v1/devices` | cookie | `[{ id, name, createdUtc, lastSeenUtc, expiresUtc }]` (no secrets) |
+| `GET /api/v1/devices` | cookie | `[{ id, name, createdUtc, lastSeenUtc, away }]` (no secrets) |
 | `DELETE /api/v1/devices/{id}` | cookie + Origin + CSRF | Revokes the device and closes its sockets |
 | `POST /api/v1/logout` | cookie + Origin + CSRF | Revokes this device |
 | `GET /api/v1/health` | cookie | `{ healthy, time }` |
@@ -210,7 +212,7 @@ installed or cannot be started.
 
 | Code | Meaning | Browser behavior |
 | --- | --- | --- |
-| 4001 | Device revoked, signed out or expired | Back to pairing |
+| 4001 | Device revoked or signed out | Back to pairing |
 | 4008 | Replaced by a newer connection from the same device | Stops; offer Reconnect |
 | 4029 | Too many connections to the host | Retry with backoff |
 | 4415 | Not supported on this PC (no hardware encoder, no audio device) | Game mode falls back to Desktop mode; sound turns off |

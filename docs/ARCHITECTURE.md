@@ -54,7 +54,9 @@ The first three sit on `HostRuntime`.
 - **`WindowApp`** connects the runtime to the window (`MainWindow` and its cards: Connect,
   Devices, Phone setup, Settings, Activity), the tray icon, the saved settings
   (`preferences.json`), "Start with Windows" (`Autostart`) and the single-instance check. The
-  window is built in code; there are no designer files. The runtime's events arrive on other
+  window is built in code; there are no designer files. A start that fails is tried again by
+  `StartRetry` (5, 15 and 30 seconds, then once a minute), because the app starts with Windows
+  and nobody may be there to click "Try again". The runtime's events arrive on other
   threads and are handed to the window's thread.
 - **`Ui`**, **`Palette`** and the controls in `Controls.cs` are the window's look: the Abyss
   game style of the browser client, with the same colours. A card or a button is a face on a
@@ -111,7 +113,8 @@ between restarts.
    window (in home-network mode also inside its QR code), valid 10 minutes and once. Limits:
    5 tries per address per 5 minutes, and 20 wrong tries in total destroy the code.
 5. **Session:** a random 256-bit secret in a `Secure; HttpOnly; SameSite=Strict` cookie. Only
-   its SHA-256 hash is stored, and it is compared in constant time. It lasts 30 days.
+   its SHA-256 hash is stored, and it is compared in constant time. The pairing lasts until
+   the device is revoked; the cookie is kept for 400 days and set again on every visit.
 6. **Request checks:** every state-changing request and every WebSocket needs the cookie, an
    exact `Origin` match and a CSRF token (an HMAC of the device id with a key that changes on
    every host start). Browsers cannot add custom headers to WebSockets, so the token travels

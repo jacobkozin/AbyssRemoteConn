@@ -40,20 +40,88 @@ public sealed class StateStoreTests
     }
 
     [TestMethod]
-    public void PairingExpiresAfterThirtyDaysAndIsPruned()
+    public void APairingLastsUntilTheDeviceIsRevoked()
     {
         var clock = new ManualClock(Start);
         var store = new StateStore(_dir, clock);
         var (id, secret) = store.Pair("phone");
 
-        clock.Advance(StateStore.DeviceLifetime - TimeSpan.FromMinutes(1));
+        clock.Advance(TimeSpan.FromDays(3 * 365));
         Assert.IsTrue(store.IsActive(id));
+        Assert.AreEqual(id, store.Authenticate($"{id}.{secret}")?.Id, "three years later");
+        Assert.AreEqual(1, new StateStore(_dir, clock).Devices().Count, "and after a restart");
 
-        clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.IsFalse(store.IsActive(id));
+        Assert.IsTrue(store.Revoke(id));
         Assert.IsNull(store.Authenticate($"{id}.{secret}"));
-        Assert.AreEqual(1, store.PruneExpired());
-        Assert.AreEqual(0, store.Devices().Count);
+        Assert.IsFalse(store.IsActive(id));
+    }
+
+    /// <summary>Like an antivirus looking at the file right after Windows started: it has the
+    /// file open for reading, so the file cannot be replaced until it lets go.</summary>
+    [TestMethod]
+    public void AFileThatAnotherProgramHoldsForAMomentIsStillSaved()
+    {
+        var store = new StateStore(_dir, new ManualClock(Start));
+        store.Pair("first");
+        string file = Path.Combine(_dir, "settings.json");
+        var busy = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(350);
+            busy.Dispose();
+        });
+
+        store.Pair("second"); // waits a little, then saves
+
+        release.Wait();
+        Assert.AreEqual(2, new StateStore(_dir).Devices().Count, "both are in the file");
+        Assert.IsFalse(File.Exists(file + ".tmp"), "nothing is left lying around");
+    }
+
+    [TestMethod]
+    public void AFileThatIsHeldForAMomentIsStillRead()
+    {
+        new StateStore(_dir, new ManualClock(Start)).Pair("phone");
+        string file = Path.Combine(_dir, "settings.json");
+        var busy = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(350);
+            busy.Dispose();
+        });
+
+        var store = new StateStore(_dir); // waits a little, then reads
+
+        release.Wait();
+        Assert.AreEqual(1, store.Devices().Count);
+    }
+
+    [TestMethod]
+    public void AFileThatStaysOutOfReachIsCalledOutOfReachNotDamaged()
+    {
+        new StateStore(_dir, new ManualClock(Start)).Pair("phone");
+        string file = Path.Combine(_dir, "settings.json");
+        string before = File.ReadAllText(file);
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => new StateStore(_dir));
+            StringAssert.StartsWith(error.Message, "Cannot open");
+            StringAssert.Contains(error.Message, "NOT changed");
+            Assert.IsFalse(error.Message.Contains("Move that file"), "it is not damaged, so nobody is told to move it");
+        }
+        Assert.AreEqual(before, File.ReadAllText(file));
+        Assert.AreEqual(1, new StateStore(_dir).Devices().Count, "and it reads again once it is free");
+    }
+
+    [TestMethod]
+    public void ADamagedFileIsCalledDamagedAndLeftAsItIs()
+    {
+        string file = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(file, "{ this is not what Abyss Remote wrote");
+        var error = Assert.Throws<InvalidOperationException>(() => new StateStore(_dir));
+        StringAssert.StartsWith(error.Message, "Cannot read");
+        StringAssert.Contains(error.Message, "Move that file somewhere safe");
+        Assert.AreEqual("{ this is not what Abyss Remote wrote", File.ReadAllText(file));
     }
 
     [TestMethod]

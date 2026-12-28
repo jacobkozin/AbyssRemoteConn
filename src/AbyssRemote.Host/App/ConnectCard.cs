@@ -78,7 +78,8 @@ internal sealed class HeaderBar : Control
 }
 
 /// <summary>Shown above everything else when the server could not start: the reason, what to
-/// do about it, and a button to try again.</summary>
+/// do about it, and a button to try again. Abyss Remote also tries again by itself (see
+/// <see cref="StartRetry"/>), and the card says so.</summary>
 internal sealed class ProblemCard : Card
 {
     private readonly RaisedButton _retry;
@@ -101,11 +102,11 @@ internal sealed class ProblemCard : Card
 
     private string Advice => _problem?.Kind switch
     {
-        StartProblemKind.PortInUse => "Close the other program, or choose another port under Settings. Then try again.",
-        StartProblemKind.PortNotAllowed => "Choose another port under Settings, for example 8555.",
-        StartProblemKind.StateFile => "After moving the file, try again.",
+        StartProblemKind.PortInUse => "Close the other program, or choose another port under Settings. Abyss Remote keeps trying by itself.",
+        StartProblemKind.PortNotAllowed => "Choose another port under Settings, for example 8555. Abyss Remote keeps trying this one by itself.",
+        StartProblemKind.StateFile => "Abyss Remote keeps trying by itself.",
         StartProblemKind.WebUiMissing => "",
-        _ => "Try again. If it keeps happening, restart the PC.",
+        _ => "Abyss Remote keeps trying by itself. If it keeps happening, restart the PC.",
     };
 
     protected override int Compose(Pass pass, int width)

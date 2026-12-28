@@ -89,6 +89,25 @@
   an away address. The program took that for "away access is off" and cleared every device's
   away key, on a PC that was using away access. The self-test is now a trial run that leaves
   the saved devices and their keys as they are.
+- **A start that fails is tried again.** Abyss Remote starts with Windows, often with nobody
+  at the PC. On the development PC one start after a restart failed, and the program then sat
+  in the tray for five days without serving, because only a click on "Try again" would have
+  started it. Now it tries again by itself after 5, 15 and 30 seconds and then once a minute,
+  says so on its "not running" card, and tells the tray icon the first time. A missing part of
+  the program is the one thing it does not retry.
+- **The devices file survives being busy for a moment.** Reading and replacing `settings.json`
+  now wait up to about a second when another program has the file open (an antivirus right
+  after Windows started, for one). A file that stays out of reach is called that, and no
+  longer "damaged". Housekeeping that cannot be saved at the start no longer stops the start.
+- **A pairing lasts until you revoke it.** It used to end 30 days after pairing, also for a
+  device in daily use, and a device that ran out while away could not be paired again until
+  someone was at the PC. The cookie is kept for 400 days, which is about as long as browsers
+  keep one, and is set again on every visit, so a device in use never drops out. The price:
+  a lost or stolen device stays paired until you revoke it. `GET /api/v1/devices` no longer
+  has `expiresUtc`.
+- **A copy that was started hidden closes when it is asked to.** Started with Windows, it had
+  never opened a window, so `taskkill` without force had nothing to ask and an update had to
+  end it by force. It now has a hidden window for exactly that request.
 - Requests that carry proxy headers (`X-Forwarded-For`, `Forwarded`) for any name other than
   the away address are refused with 421.
 - The demo server takes `ABYSS_REMOTE_DEMO_AWAY=<address>` to try the away screens behind a

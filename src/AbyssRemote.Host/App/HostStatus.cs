@@ -6,8 +6,8 @@ namespace AbyssRemote.Host.App;
 /// <param name="RenewCertificate">Issue a fresh server certificate when starting.</param>
 /// <param name="AwayHost">The away address when away access is on, otherwise null.</param>
 /// <param name="Trial">A run that only tries the program out (the self-test). It does not come
-/// from the saved settings, so it changes nothing that is saved about devices: no expired
-/// pairing is removed, and having no away address clears no away key.</param>
+/// from the saved settings, so it changes nothing that is saved about devices: having no away
+/// address clears no away key.</param>
 public sealed record HostRunOptions(bool Lan, int Port, bool RenewCertificate = false, string? AwayHost = null, bool Trial = false)
 {
     /// <summary>What the command line asks for wins for this run; everything else comes from
@@ -98,7 +98,7 @@ public sealed record PairingCode(PairingCodeState State, string Digits, DateTime
 
 /// <summary>A paired device, as the window lists it (the same fields /api/v1/devices returns).
 /// <paramref name="Away"/>: it is set up for away access.</summary>
-public sealed record PairedDevice(string Id, string Name, DateTimeOffset CreatedUtc, DateTimeOffset LastSeenUtc, DateTimeOffset ExpiresUtc, bool Away = false);
+public sealed record PairedDevice(string Id, string Name, DateTimeOffset CreatedUtc, DateTimeOffset LastSeenUtc, bool Away = false);
 
 /// <summary>One line of the activity list: a pairing, a revocation, a refused connection.</summary>
 public sealed record NoticeLine(DateTimeOffset Time, string Message);

@@ -92,6 +92,7 @@ internal sealed class WindowApp : IWindowActions
             Quit();
         };
         _tray = new TrayIcon(ToggleWindow, _window.ShowInFront, CopyAddress, NewCodeFromTray, RevokeAllDevices, Quit, setup.ShowTrayIcon);
+        _closeRequests = new CloseListener(Quit);
 
         _runtime.StatusChanged += () => OnWindowThread(OnStatusChanged);
         _runtime.NoticeAdded += _ => OnWindowThread(Refresh);
@@ -103,6 +104,8 @@ internal sealed class WindowApp : IWindowActions
             _tray.Tip("New device paired", $"“{device.Name}” can now see and control this PC."));
         _clock.Tick += (_, _) =>
         {
+            // A start that failed is tried again without anyone asking (see StartRetry).
+            if (_startRetry.Due(DateTimeOffset.UtcNow) && _runtime.Status.Phase == HostPhase.Failed) TryAgain();
             var away = _runtime.Away;
             if (_awayDown.ShouldSpeak(away, DateTimeOffset.UtcNow)) _tray.Tip(AwayDownNotice.Title, AwayDownNotice.Text(away));
             if (_window.Visible) Refresh(); // the code's countdown, "5 minutes ago"
@@ -139,6 +142,15 @@ internal sealed class WindowApp : IWindowActions
     private void OnStatusChanged()
     {
         _statusSeen = true;
+        var status = _runtime.Status;
+        int failedBefore = _startRetry.Failed;
+        _startRetry.Seen(status, DateTimeOffset.UtcNow);
+        if (status.Phase == HostPhase.Running && failedBefore > 0)
+            _runtime.AddNotice(failedBefore == 1 ? "The start did not work at first. Trying again worked." : $"The start did not work {failedBefore} times. Trying again worked.");
+        // The first failure is said from the tray when the window is not open: nobody may be
+        // looking, and from outside the PC it only looks like Abyss Remote is gone.
+        if (status is { Phase: HostPhase.Failed, Problem: { } problem } && failedBefore == 0 && !_window.Visible)
+            _tray.Tip("Abyss Remote is not running", StartRetry.CanPass(problem.Kind) ? $"{problem.Message} It keeps trying by itself." : problem.Message);
         Refresh();
         // The port may have changed, and with it the firewall answer.
         if (_runtime.Status.Phase is HostPhase.Running or HostPhase.Failed) CheckSetup(onlyIfStale: false);
@@ -287,6 +299,8 @@ internal sealed class WindowApp : IWindowActions
     }
 
     private readonly AwayDownNotice _awayDown = new();
+    private readonly StartRetry _startRetry = new();
+    private readonly CloseListener _closeRequests;
 
     /// <summary>The away address started or stopped leading here. The window shows it at once;
     /// the tray icon says it when it lasts (see <see cref="AwayDownNotice"/>).</summary>
@@ -405,6 +419,7 @@ internal sealed class WindowApp : IWindowActions
         _quitting = true;
         _clock.Stop();
         _tray.Dispose();
+        _closeRequests.Dispose();
         if (!_windowClosed)
         {
             _window.Quitting = true;
@@ -414,6 +429,37 @@ internal sealed class WindowApp : IWindowActions
         Task.Run(() => _runtime.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(5));
         Application.ExitThread();
     }
+
+    /// <summary>A window nobody sees, so that a copy that was started with Windows and never
+    /// opened its own window can still be asked to close: by "taskkill" without force, or by
+    /// whoever installs a new version. Without it such a copy had nothing to take the request
+    /// and could only be ended by force.</summary>
+    private sealed class CloseListener : NativeWindow, IDisposable
+    {
+        private const int CloseMessage = 0x0010; // WM_CLOSE
+        private readonly Action _close;
+
+        public CloseListener(Action close)
+        {
+            _close = close;
+            CreateHandle(new CreateParams { Caption = AppInfo.Name });
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            if (message.Msg == CloseMessage)
+            {
+                _close();
+                return;
+            }
+            base.WndProc(ref message);
+        }
+
+        public void Dispose() => DestroyHandle();
+    }
+
+    /// <summary>The hidden window that takes close requests, for the test of exactly that.</summary>
+    internal nint CloseRequestWindow => _closeRequests.Handle;
 
     private void Save(Preferences changed)
     {

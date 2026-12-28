@@ -92,8 +92,8 @@ The [roadmap](docs/ROADMAP.md) says how each feature was verified.
   devices, a "Phone setup" checklist and the settings. A tray icon keeps it running after the
   window is closed.
 - **Pairing:** an 8-digit one-time code shown in the Abyss Remote window. In home-network mode
-  the window also shows a QR code that opens the address with the code filled in. Paired
-  devices get a 30-day session; revoke one from the browser or the window, or all of them with
+  the window also shows a QR code that opens the address with the code filled in. A device
+  stays paired until you revoke it: one from the browser or the window, or all of them with
   **Revoke all**.
 - **Home screen:** after pairing, the browser shows every monitor, your Steam games, file
   transfer, lock and sleep, the clipboard, and this device's pairing.
@@ -396,6 +396,10 @@ R3.3 issues fixed in 1.0, what 1.1 added and the known limits are in
   the .NET 10 SDK, or build the standalone program with `BUILD-WINDOWS.bat -SelfContained`.
 - **"Port 8444 is already used by another program":** close that program and click **Try
   again**, or choose another port under Settings (or start with `--port`).
+- **Abyss Remote was not there after the PC restarted:** when a start fails, it now tries again
+  by itself (after 5, 15 and 30 seconds, then once a minute) and says so from the tray icon.
+  What stops a start right after Windows comes up usually passes: a file the antivirus still
+  holds, a port that is not free yet.
 - **The phone cannot open the address:** look at "Phone setup" in the window. The firewall
   needs a rule for the port, and Windows blocks incoming connections while the network is
   marked Public.
